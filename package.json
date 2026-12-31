@@ -4,7 +4,15 @@
   "private": true,
   "type": "module",
   "description": "Ksense take-home: healthcare patient risk assessment API integration",
-  "scripts": { "start": "tsx src/index.ts" },
-  "devDependencies": { "tsx": "^4.0.0", "typescript": "^5.0.0", "@types/node": "^20.0.0" },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "test": "tsx --test tests/scoring.test.ts",
+    "typecheck": "tsc --noEmit --strict --target es2022 --module nodenext --moduleResolution nodenext src/index.ts tests/scoring.test.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0",
+    "@types/node": "^20.0.0"
+  },
   "engines": { "node": ">=18" }
 }
