@@ -154,7 +154,7 @@ async function submitResults(results: AssessmentResults): Promise<unknown> {
       }
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) throw new Error(`HTTP ${response.status} on submit: ${JSON.stringify(body)}`);
-      return { ...body, data: body.data ?? body.patients ?? [] };
+      return body;
     } catch (error) {
       if (error instanceof Error && /^HTTP 4/.test(error.message)) throw error;
       lastError = error instanceof Error ? error : new Error(String(error));
