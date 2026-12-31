@@ -11,7 +11,7 @@ const API_KEY = process.env.KSENSE_API_KEY;
 const PAGE_LIMIT = 20;
 const MAX_ATTEMPTS = 10;
 
-interface Patient {
+export interface Patient {
   patient_id: string;
   name?: string;
   age?: number | string | null;
@@ -22,12 +22,12 @@ interface Patient {
   diagnosis?: string;
   medications?: string;
 }
-interface PatientsPage {
-  data: Patient[];
+export interface PatientsPage {
+  data?: Patient[]; patients?: Patient[];
   pagination: { page: number; limit: number; total: number; totalPages: number; hasNext: boolean; hasPrevious: boolean };
   metadata?: Record<string, unknown>;
 }
-interface AssessmentResults {
+export interface AssessmentResults {
   high_risk_patients: string[];
   fever_patients: string[];
   data_quality_issues: string[];
@@ -60,12 +60,12 @@ async function fetchPatientsPage(page: number): Promise<PatientsPage> {
       }
       if (!response.ok) throw new Error(`HTTP ${response.status} on page ${page}`);
       const body = (await response.json()) as PatientsPage;
-      if (!body || !Array.isArray(body.data) || !body.pagination) {
+      if (!body || !Array.isArray(body.data ?? body.patients) || !body.pagination) {
         lastError = new Error(`Malformed response on page ${page}`);
         await sleep(retryDelayMs(null, attempt));
         continue;
       }
-      return body;
+      return { ...body, data: body.data ?? body.patients ?? [] };
     } catch (error) {
       if (error instanceof Error && /^HTTP 4/.test(error.message)) throw error;
       lastError = error instanceof Error ? error : new Error(String(error));
@@ -75,12 +75,12 @@ async function fetchPatientsPage(page: number): Promise<PatientsPage> {
   throw lastError;
 }
 
-async function fetchAllPatients(): Promise<Patient[]> {
+export async function fetchAllPatients(): Promise<Patient[]> {
   const first = await fetchPatientsPage(1);
   const totalPages = first.pagination.totalPages || 1;
-  const all: Patient[] = [...first.data];
+  const all: Patient[] = [...(first.data ?? [])];
   for (let page = 2; page <= totalPages; page++) {
-    all.push(...(await fetchPatientsPage(page)).data);
+    all.push(...((await fetchPatientsPage(page)).data ?? []));
   }
   const byId = new Map<string, Patient>();
   for (const patient of all) {
@@ -89,7 +89,7 @@ async function fetchAllPatients(): Promise<Patient[]> {
   return [...byId.values()];
 }
 
-function parseNumber(value: unknown): number | null {
+export function parseNumber(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value === "string" && value.trim() !== "") {
     const parsed = Number(value.trim());
@@ -99,7 +99,7 @@ function parseNumber(value: unknown): number | null {
 }
 
 // BP score: Normal 0, Elevated 1, Stage 1 = 2, Stage 2 = 3 (higher of systolic/diastolic category); null if invalid.
-function bloodPressureScore(value: unknown): number | null {
+export function bloodPressureScore(value: unknown): number | null {
   if (typeof value !== "string") return null;
   const match = value.trim().match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
   if (!match) return null;
@@ -111,18 +111,18 @@ function bloodPressureScore(value: unknown): number | null {
 }
 
 // Temperature: <=99.5F = 0, 99.6-100.9F = 1, >=101.0F = 2.
-function temperatureScore(value: unknown): number | null {
+export function temperatureScore(value: unknown): number | null {
   const t = parseNumber(value);
   return t === null ? null : t <= 99.5 ? 0 : t < 101 ? 1 : 2;
 }
 
 // Age: <40 = 0, 40-65 = 1, >65 = 2.
-function ageScore(value: unknown): number | null {
+export function ageScore(value: unknown): number | null {
   const age = parseNumber(value);
   return age === null ? null : age < 40 ? 0 : age <= 65 ? 1 : 2;
 }
 
-function assessPatients(patients: Patient[]): AssessmentResults {
+export function assessPatients(patients: Patient[]): AssessmentResults {
   const results: AssessmentResults = { high_risk_patients: [], fever_patients: [], data_quality_issues: [] };
   for (const patient of patients) {
     const bp = bloodPressureScore(patient.blood_pressure);
@@ -154,7 +154,7 @@ async function submitResults(results: AssessmentResults): Promise<unknown> {
       }
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) throw new Error(`HTTP ${response.status} on submit: ${JSON.stringify(body)}`);
-      return body;
+      return { ...body, data: body.data ?? body.patients ?? [] };
     } catch (error) {
       if (error instanceof Error && /^HTTP 4/.test(error.message)) throw error;
       lastError = error instanceof Error ? error : new Error(String(error));
@@ -176,7 +176,7 @@ async function main(): Promise<void> {
   console.log("Submission response:", JSON.stringify(confirmation, null, 2));
 }
 
-main().catch((error: unknown) => {
+if (process.env.KSENSE_API_KEY) main().catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);
 });
